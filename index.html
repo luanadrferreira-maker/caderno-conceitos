@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Caderno de Conceitos</title>
+<script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: Georgia, serif; }
+button { font-family: Georgia, serif; }
+input, textarea, select { font-family: Georgia, serif; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useRef } = React;
+
+const areas = [
+  { id: "clinica", emoji: "🫀", nome: "Clínica Médica", cor: "#e63946", corClara: "#fde8ea",
+    subareas: ["Cardiologia","Pneumologia","Nefrologia","Endocrinologia","Hematologia","Reumatologia","Neurologia","Gastroenterologia"] },
+  { id: "cirurgia", emoji: "🔪", nome: "Cirurgia", cor: "#2196f3", corClara: "#e3f2fd",
+    subareas: ["Trauma Abdominal","Trauma Torácico","Queimaduras","Anestesiologia","Cirurgia Geral"] },
+  { id: "gineco", emoji: "🌸", nome: "GO", cor: "#e91e8c", corClara: "#fce4f3",
+    subareas: ["Pré-natal","Parto","Puerpério","Ginecologia","Oncologia Ginecológica"] },
+  { id: "pediatria", emoji: "🧒", nome: "Pediatria", cor: "#ff9800", corClara: "#fff3e0",
+    subareas: ["Neonatologia","Pneumologia Pediátrica","Infectologia Pediátrica","Crescimento e Desenvolvimento","Nefrologia Pediátrica"] },
+  { id: "preventiva", emoji: "📊", nome: "Preventiva", cor: "#4caf50", corClara: "#e8f5e9",
+    subareas: ["Epidemiologia","Bioestatística","Vigilância em Saúde","SUS","Rastreamento"] },
+];
+
+const conceitoVazio = { titulo: "", subarea: "", conceito: "", regra: "", pegadinha: "", imagem: "" };
+
+function textoCompleto(c) {
+  const partes = [c.titulo];
+  if (c.conceito) partes.push(c.conceito);
+  if (c.regra) partes.push("Regra: " + c.regra);
+  if (c.pegadinha) partes.push("Atenção: " + c.pegadinha);
+  return partes.join(". ");
+}
+
+function ImageUploader({ value, onChange, cor }) {
+  const fileRef = useRef();
+  function fileToBase64(file) {
+    return new Promise((res) => {
+      const reader = new FileReader();
+      reader.onload = (e) => res(e.target.result);
+      reader.readAsDataURL(file);
+    });
+  }
+  async function handleFile(file) {
+    if (!file || !file.type.startsWith("image/")) return;
+    const b64 = await fileToBase64(file);
+    onChange(b64);
+  }
+  async function handleDrop(e) {
+    e.preventDefault();
+    await handleFile(e.dataTransfer.files[0]);
+  }
+  async function handlePaste(e) {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type.startsWith("image/")) { await handleFile(item.getAsFile()); return; }
+    }
+  }
+  return (
+    <div>
+      <label style={labelStyle}>Imagem (cole Ctrl+V, arraste ou clique)</label>
+      <div
+        onDrop={handleDrop}
+        onDragOver={(e) => e.preventDefault()}
+        onPaste={handlePaste}
+        tabIndex={0}
+        onClick={() => !value && fileRef.current.click()}
+        style={{
+          border: `2px dashed ${value ? cor : "#ccc"}`,
+          borderRadius: 8, padding: 12,
+          minHeight: value ? "auto" : 72,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          cursor: value ? "default" : "pointer",
+          background: "#fafafa", outline: "none",
+        }}
+      >
+        {value ? (
+          <div style={{ position: "relative", width: "100%" }}>
+            <img src={value} alt="preview" style={{ maxHeight: 160, maxWidth: "100%", borderRadius: 6, display: "block", margin: "0 auto" }} />
+            <button onClick={(e) => { e.stopPropagation(); onChange(""); }}
+              style={{ position: "absolute", top: -8, right: -8, background: "#e63946", color: "#fff",
+                border: "none", borderRadius: "50%", width: 22, height: 22, cursor: "pointer", fontSize: 12 }}>✕</button>
+          </div>
+        ) : (
+          <div style={{ textAlign: "center", color: "#aaa", fontSize: 13 }}>
+            <div style={{ fontSize: 24, marginBottom: 4 }}>🖼</div>
+            <div>Cole (Ctrl+V), arraste ou clique</div>
+          </div>
+        )}
+        <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }}
+          onChange={async (e) => await handleFile(e.target.files[0])} />
+      </div>
+    </div>
+  );
+}
+
+function CadernoConceitos() {
+  const [areaAtiva, setAreaAtiva] = useState(null);
+  const [conceitos, setConceitos] = useState({});
+  const [novoConceito, setNovoConceito] = useState(conceitoVazio);
+  const [adicionando, setAdicionando] = useState(false);
+  const [busca, setBusca] = useState("");
+  const [lendoId, setLendoId] = useState(null);
+
+  const area = areas.find((a) => a.id === areaAtiva);
+  const conceitosArea = areaAtiva
+    ? (conceitos[areaAtiva] || []).filter(c =>
+        busca === "" ||
+        c.titulo.toLowerCase().includes(busca.toLowerCase()) ||
+        c.subarea.toLowerCase().includes(busca.toLowerCase()))
+    : [];
+
+  function salvarConceito() {
+    if (!novoConceito.titulo.trim()) return;
+    setConceitos(prev => ({ ...prev, [areaAtiva]: [...(prev[areaAtiva] || []), { ...novoConceito, id: Date.now() }] }));
+    setNovoConceito(conceitoVazio);
+    setAdicionando(false);
+  }
+
+  function deletarConceito(id) {
+    window.speechSynthesis.cancel();
+    setLendoId(null);
+    setConceitos(prev => ({ ...prev, [areaAtiva]: prev[areaAtiva].filter(c => c.id !== id) }));
+  }
+
+  function toggleLeitura(c) {
+    if (lendoId === c.id) {
+      window.speechSynthesis.cancel();
+      setLendoId(null);
+    } else {
+      setLendoId(c.id);
+      const utter = new SpeechSynthesisUtterance(textoCompleto(c));
+      utter.lang = "pt-BR";
+      utter.rate = 1.05;
+      const vozes = window.speechSynthesis.getVoices();
+      const ptBR = vozes.find(v => v.lang === "pt-BR") || vozes.find(v => v.lang.startsWith("pt"));
+      if (ptBR) utter.voice = ptBR;
+      utter.onend = () => setLendoId(null);
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utter);
+    }
+  }
+
+  function totalConceitos(id) { return (conceitos[id] || []).length; }
+
+  return (
+    <div style={{ fontFamily: "'Georgia', serif", minHeight: "100vh", background: "#f5f0eb", display: "flex" }}>
+      <div style={{ width: 220, background: "#1a1a2e", padding: "24px 0", display: "flex",
+        flexDirection: "column", gap: 4, flexShrink: 0, minHeight: "100vh" }}>
+        <div style={{ padding: "0 20px 20px", borderBottom: "1px solid #2d2d4e" }}>
+          <div style={{ fontSize: 11, color: "#8888aa", letterSpacing: 2, textTransform: "uppercase", marginBottom: 6 }}>Residência</div>
+          <div style={{ fontSize: 17, color: "#fff", fontWeight: "bold", lineHeight: 1.3 }}>Caderno de Conceitos</div>
+        </div>
+        <div style={{ padding: "16px 12px 8px", fontSize: 10, color: "#8888aa", letterSpacing: 2, textTransform: "uppercase" }}>Áreas</div>
+        {areas.map((a) => (
+          <button key={a.id}
+            onClick={() => { setAreaAtiva(a.id); setAdicionando(false); setBusca(""); window.speechSynthesis.cancel(); setLendoId(null); }}
+            style={{ background: areaAtiva === a.id ? a.cor + "22" : "transparent", border: "none",
+              borderLeft: areaAtiva === a.id ? `3px solid ${a.cor}` : "3px solid transparent",
+              color: areaAtiva === a.id ? "#fff" : "#9999bb", padding: "10px 20px",
+              textAlign: "left", cursor: "pointer", fontSize: 14,
+              display: "flex", justifyContent: "space-between", alignItems: "center", transition: "all 0.15s" }}>
+            <span>{a.emoji} {a.nome}</span>
+            {totalConceitos(a.id) > 0 && (
+              <span style={{ background: a.cor, color: "#fff", borderRadius: 10,
+                padding: "1px 7px", fontSize: 11, fontFamily: "monospace" }}>{totalConceitos(a.id)}</span>
+            )}
+          </button>
+        ))}
+      </div>
+      <div style={{ flex: 1, padding: 32, overflowY: "auto" }}>
+        {!areaAtiva ? (
+          <div>
+            <h1 style={{ fontSize: 28, color: "#1a1a2e", marginBottom: 8, fontWeight: "bold" }}>Caderno de Conceitos Gerais</h1>
+            <p style={{ color: "#666", marginBottom: 32, fontSize: 15 }}>Conceitos que caem em simulado. Um por erro. Sem enrolação.</p>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 16 }}>
+              {areas.map((a) => (
+                <button key={a.id} onClick={() => setAreaAtiva(a.id)}
+                  style={{ background: "#fff", border: `2px solid ${a.cor}`, borderRadius: 12,
+                    padding: 24, cursor: "pointer", textAlign: "left",
+                    transition: "transform 0.15s", boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}
+                  onMouseOver={e => e.currentTarget.style.transform = "translateY(-2px)"}
+                  onMouseOut={e => e.currentTarget.style.transform = "translateY(0)"}>
+                  <div style={{ fontSize: 32, marginBottom: 8 }}>{a.emoji}</div>
+                  <div style={{ fontWeight: "bold", color: "#1a1a2e", fontSize: 15 }}>{a.nome}</div>
+                  <div style={{ color: "#999", fontSize: 13, marginTop: 4 }}>
+                    {totalConceitos(a.id)} conceito{totalConceitos(a.id) !== 1 ? "s" : ""}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 24 }}>
+              <button onClick={() => { setAreaAtiva(null); window.speechSynthesis.cancel(); setLendoId(null); }}
+                style={{ background: "none", border: "none", color: "#999", cursor: "pointer", fontSize: 22, padding: 0 }}>←</button>
+              <span style={{ fontSize: 28 }}>{area.emoji}</span>
+              <h1 style={{ fontSize: 24, color: "#1a1a2e", margin: 0, fontWeight: "bold" }}>{area.nome}</h1>
+            </div>
+            <div style={{ display: "flex", gap: 12, marginBottom: 24 }}>
+              <input placeholder="Buscar conceito..." value={busca} onChange={e => setBusca(e.target.value)}
+                style={{ flex: 1, padding: "10px 14px", borderRadius: 8,
+                  border: "1.5px solid #ddd", fontSize: 14, background: "#fff", outline: "none" }} />
+              <button onClick={() => setAdicionando(true)}
+                style={{ background: area.cor, color: "#fff", border: "none", borderRadius: 8,
+                  padding: "10px 20px", cursor: "pointer", fontSize: 14, fontWeight: "bold", whiteSpace: "nowrap" }}>
+                + Novo conceito
+              </button>
+            </div>
+            {adicionando && (
+              <div style={{ background: "#fff", border: `2px solid ${area.cor}`, borderRadius: 12,
+                padding: 24, marginBottom: 24, boxShadow: "0 4px 16px rgba(0,0,0,0.08)" }}>
+                <div style={{ fontSize: 15, fontWeight: "bold", color: "#1a1a2e", marginBottom: 16 }}>Novo conceito</div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
+                  <div>
+                    <label style={labelStyle}>Título *</label>
+                    <input placeholder="Ex: Síndrome de Wellens" value={novoConceito.titulo}
+                      onChange={e => setNovoConceito(p => ({ ...p, titulo: e.target.value }))} style={inputStyle} />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Subárea</label>
+                    <select value={novoConceito.subarea}
+                      onChange={e => setNovoConceito(p => ({ ...p, subarea: e.target.value }))} style={inputStyle}>
+                      <option value="">Selecionar...</option>
+                      {area.subareas.map(s => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div style={{ marginBottom: 12 }}>
+                  <label style={labelStyle}>Conceito principal</label>
+                  <textarea placeholder="Em 1-2 frases, o que precisa saber."
+                    value={novoConceito.conceito}
+                    onChange={e => setNovoConceito(p => ({ ...p, conceito: e.target.value }))}
+                    style={{ ...inputStyle, minHeight: 72, resize: "vertical" }} />
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
+                  <div>
+                    <label style={labelStyle}>Regra / conduta</label>
+                    <input placeholder="Ex: Coronariografia urgente" value={novoConceito.regra}
+                      onChange={e => setNovoConceito(p => ({ ...p, regra: e.target.value }))} style={inputStyle} />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Pegadinha frequente</label>
+                    <input placeholder="Ex: Não confundir com IAMSSST" value={novoConceito.pegadinha}
+                      onChange={e => setNovoConceito(p => ({ ...p, pegadinha: e.target.value }))} style={inputStyle} />
+                  </div>
+                </div>
+                <div style={{ marginBottom: 16 }}>
+                  <ImageUploader value={novoConceito.imagem}
+                    onChange={(v) => setNovoConceito(p => ({ ...p, imagem: v }))} cor={area.cor} />
+                </div>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <button onClick={salvarConceito}
+                    style={{ background: area.cor, color: "#fff", border: "none", borderRadius: 8,
+                      padding: "10px 24px", cursor: "pointer", fontWeight: "bold", fontSize: 14 }}>Salvar</button>
+                  <button onClick={() => { setAdicionando(false); setNovoConceito(conceitoVazio); }}
+                    style={{ background: "#f0f0f0", color: "#555", border: "none", borderRadius: 8,
+                      padding: "10px 20px", cursor: "pointer", fontSize: 14 }}>Cancelar</button>
+                </div>
+              </div>
+            )}
+            {conceitosArea.length === 0 && !adicionando && (
+              <div style={{ textAlign: "center", padding: 48, color: "#bbb" }}>
+                <div style={{ fontSize: 40, marginBottom: 12 }}>📝</div>
+                <div style={{ fontSize: 15 }}>Nenhum conceito ainda.</div>
+                <div style={{ fontSize: 13, marginTop: 4 }}>Adicione o primeiro conceito que você errou.</div>
+              </div>
+            )}
+            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+              {conceitosArea.map((c) => (
+                <div key={c.id} style={{ background: "#fff", borderRadius: 12, padding: 20,
+                  borderLeft: `4px solid ${area.cor}`, boxShadow: "0 2px 8px rgba(0,0,0,0.05)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+                        <span style={{ fontWeight: "bold", fontSize: 16, color: "#1a1a2e" }}>{c.titulo}</span>
+                        {c.subarea && (
+                          <span style={{ background: area.corClara, color: area.cor, borderRadius: 20,
+                            padding: "2px 10px", fontSize: 11, fontWeight: "bold" }}>{c.subarea}</span>
+                        )}
+                      </div>
+                      {c.conceito && (
+                        <p style={{ color: "#333", fontSize: 14, margin: "0 0 10px", lineHeight: 1.6 }}>{c.conceito}</p>
+                      )}
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                        {c.regra && (
+                          <div style={{ background: "#f0f7ff", border: "1px solid #c0d8f5",
+                            borderRadius: 6, padding: "4px 10px", fontSize: 12, color: "#2563eb" }}>✅ {c.regra}</div>
+                        )}
+                        {c.pegadinha && (
+                          <div style={{ background: "#fff7ed", border: "1px solid #fcd9a8",
+                            borderRadius: 6, padding: "4px 10px", fontSize: 12, color: "#c2570a" }}>⚠️ {c.pegadinha}</div>
+                        )}
+                      </div>
+                      {c.imagem && (
+                        <img src={c.imagem} alt={c.titulo}
+                          style={{ marginTop: 12, maxHeight: 180, maxWidth: "100%",
+                            borderRadius: 8, border: "1px solid #eee", display: "block" }} />
+                      )}
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginLeft: 10, flexShrink: 0 }}>
+                      <button onClick={() => toggleLeitura(c)}
+                        title={lendoId === c.id ? "Parar leitura" : "Ouvir conceito"}
+                        style={{ background: lendoId === c.id ? area.cor : "#f0f0f0",
+                          color: lendoId === c.id ? "#fff" : "#555",
+                          border: "none", borderRadius: 8, padding: "6px 10px",
+                          cursor: "pointer", fontSize: 16, transition: "all 0.15s" }}>
+                        {lendoId === c.id ? "⏹" : "🔊"}
+                      </button>
+                      <button onClick={() => deletarConceito(c.id)}
+                        style={{ background: "none", border: "none", color: "#ddd", cursor: "pointer", fontSize: 18 }}>🗑</button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const inputStyle = {
+  width: "100%", padding: "9px 12px", borderRadius: 7,
+  border: "1.5px solid #e0e0e0", fontSize: 14, background: "#fafafa",
+  boxSizing: "border-box", outline: "none", fontFamily: "inherit",
+};
+
+const labelStyle = {
+  display: "block", fontSize: 11, color: "#888",
+  marginBottom: 5, letterSpacing: 0.5, textTransform: "uppercase",
+};
+
+const root = ReactDOM.createRoot(document.getElementById('root'));
+root.render(<CadernoConceitos />);
+</script>
+</body>
+</html>
